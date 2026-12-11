@@ -2,15 +2,16 @@
 #define __MENUSTRINGS_H__
 
 #include <stdexcept>
+#include <stdint.h>
 
 class Languages
 {
 public:
     static constexpr int16_t ENGLISH = 0;
     static constexpr int16_t FRENCH = 1;
-    static constexpr int16_t GERMAN = 2;
-    static constexpr int16_t ITALIAN = 3;
-    static constexpr int16_t SPANISH = 4;
+    static constexpr int16_t ITALIAN = 2;
+    static constexpr int16_t SPANISH = 3;
+    static constexpr int16_t RUSSIAN = 4;
     static constexpr int16_t MAX = 5;
 };
 

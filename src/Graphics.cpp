@@ -3,6 +3,7 @@
 
 #include "CAppContainer.h"
 #include "Graphics.h"
+#include "MenuStrings.h"
 #include "Render.h"
 #include "TinyGL.h"
 #include "Image.h"
@@ -569,7 +570,11 @@ void Graphics::drawChar(Image* img, char c, int x, int y, int rotateMode) {
 
     loc->getCharIndices(c, &index1, &index2);
 
-    if (index1 < 0 || index1 >= 144 || index2 < 0 || index2 >= 144) {
+    int maxIndex = 144;
+    if ((loc->forceRussianGlyphs || loc->defaultLanguage == Languages::RUSSIAN) && !loc->suppressRussianGlyphs) {
+        maxIndex = 212; // Cyrillic glyphs live in cells 144..211
+    }
+    if (index1 < 0 || index1 >= maxIndex || index2 < 0 || index2 >= 144) {
         index1 = 30;
         index2 = 0;
     }

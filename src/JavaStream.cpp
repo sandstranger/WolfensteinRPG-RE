@@ -6,6 +6,7 @@
 #include "CAppContainer.h"
 #include "App.h"
 #include "ZipFile.h"
+#include "EmbeddedFonts.h"
 
 // ------------------
 // InputStream Class
@@ -43,6 +44,42 @@ bool InputStream::loadFile(const char* fileName, int loadType) {
 	this->cursor = 0;
 
 	if (loadType == LT_RESOURCE) {
+		// [LOC] Font atlases are compiled into the executable, so the build is
+		// self-contained and does not depend on assets/ or the IPA.
+		const unsigned char* embedded = nullptr;
+		int embeddedSize = 0;
+		if (getEmbeddedFont(fileName, &embedded, &embeddedSize)) {
+			this->fileSize = embeddedSize;
+			this->data = (uint8_t*)malloc(embeddedSize);
+			memcpy(this->data, embedded, embeddedSize);
+			return true;
+		}
+
+		// [LOC] External override: assets/<name> wins over the IPA, so baked
+		// font atlases (and other resources) can be iterated without repacking.
+		strncpy(namePath, "assets/", sizeof(namePath));
+		strncat(namePath, fileName, sizeof(namePath) - strlen(namePath) - 1);
+		FILE* overlay = fopen(namePath, "rb");
+		if (overlay == nullptr) {
+			strncpy(namePath, dir, sizeof(namePath));
+			strncat(namePath, "/assets/", sizeof(namePath) - strlen(namePath) - 1);
+			strncat(namePath, fileName, sizeof(namePath) - strlen(namePath) - 1);
+			overlay = fopen(namePath, "rb");
+		}
+		if (overlay != nullptr) {
+			fseek(overlay, 0, SEEK_END);
+			this->fileSize = (int)ftell(overlay);
+			fseek(overlay, 0, SEEK_SET);
+			this->data = (uint8_t*)malloc(this->fileSize);
+			size_t got = fread(this->data, 1, this->fileSize, overlay);
+			fclose(overlay);
+			if (got == (size_t)this->fileSize) {
+				return true;
+			}
+			free(this->data);
+			this->data = nullptr;
+		}
+
 		strncpy(namePath, "Payload/Wolf...RPG.app/Packages/", sizeof(namePath));
 		strncat(namePath, fileName, sizeof(namePath));
 		//printf("namePath %s\n", namePath);

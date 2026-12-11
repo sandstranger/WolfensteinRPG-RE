@@ -1152,12 +1152,24 @@ LABEL_60:*/
 					}
 				}
 
+				bool prevForceRussian = app->localization->forceRussianGlyphs;
+				bool prevSuppressRussian = app->localization->suppressRussianGlyphs;
+				if ((this->menu == Menus::MENU_SELECT_LANGUAGE || this->menu == Menus::MENU_INGAME_LANGUAGE) && items->action == Menus::ACTION_SELECT_LANGUAGE) {
+					if (items->param == Languages::RUSSIAN) {
+						app->localization->forceRussianGlyphs = true;
+					}
+					else {
+						app->localization->suppressRussianGlyphs = true;
+					}
+				}
 				if (action) {
 					graphics->drawString(textBuffer1, v81, v80 + (this->menuItem_height >> 1), 2);
 				}
 				else {
 					graphics->drawString(textBuffer1, v81, v80, 0);
 				}
+				app->localization->forceRussianGlyphs = prevForceRussian;
+				app->localization->suppressRussianGlyphs = prevSuppressRussian;
 
 				if (isScrollBar || isScrollBarTwo) { //[GEC] New system
 					this->drawCustomScrollbar(graphics, items, textBuffer1, (action) ? v80 + (this->menuItem_height >> 1) : v80);
@@ -1249,6 +1261,14 @@ LABEL_60:*/
 		else if (app->localization->defaultLanguage == 3) {
 			textBuffer1->append("Presiona Una Nueva Tecla Para");
 		}
+        else if (app->localization->defaultLanguage == Languages::RUSSIAN) {
+            static const char ruPressNewKey[] = {
+                (char)0xCD, (char)0xC0, (char)0xC6, (char)0xCC, (char)0xC8, (char)0xD2, (char)0xC5, ' ',
+                (char)0xCD, (char)0xCE, (char)0xC2, (char)0xD3, (char)0xDE, ' ',
+                (char)0xCA, (char)0xCB, (char)0xC0, (char)0xC2, (char)0xC8, (char)0xD8, (char)0xD3, 0
+            };
+            textBuffer1->append((char*)ruPressNewKey);
+        }
 		graphics->drawString(textBuffer1, canvas->SCR_CX, canvas->SCR_CY, Graphics::ANCHORS_CENTER);
 		textBuffer1->setLength(0);
 		app->localization->composeTextField(this->items[this->selectedIndex].textField, textBuffer1);
@@ -1509,7 +1529,7 @@ void MenuSystem::initMenu(int menu) {
 			this->addItem(MenuSystem::EMPTY_TEXT, MenuSystem::EMPTY_TEXT, flags | Menus::ITEM_NOSELECT);
 
 			app->localization->beginTextLoading();
-			for (int l = 0; l < 4; ++l) {
+			for (int l = 0; l < Languages::MAX; ++l) {
 				app->localization->loadTextFromIndex(l, Strings::FILE_TRANSLATIONS);
 				textbuff->setLength(0);
 				app->localization->composeText(Strings::FILE_TRANSLATIONS, Translations::NAME, textbuff);
@@ -4223,6 +4243,7 @@ void MenuSystem::setMenuSettings() {
 		}
 
 		case Menus::MENU_SELECT_LANGUAGE: {
+			this->menuItem_height = 27;
 			w = this->imgMenuBtnBackground->width;
 			h = this->imgMenuLanguageBOX->height;
 			x = (480 - w) >> 1;

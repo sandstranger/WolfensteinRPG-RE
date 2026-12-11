@@ -4,5 +4,8 @@
     "sdl2",
     "zlib",
     "openal-soft"
+  ],
+  "overrides": [
+    { "name": "openal-soft", "version": "1.23.1" }
   ]
 }

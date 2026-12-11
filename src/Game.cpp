@@ -2136,7 +2136,7 @@ void Game::loadConfig() {
 			app->canvas->vibrateEnabled = IS.readBoolean();
 			app->player->enableHelp = IS.readBoolean();
 			int l = IS.readInt();
-			if (l != 4 && l != app->localization->defaultLanguage) {
+			if (l >= 0 && l < Languages::MAX && l != app->localization->defaultLanguage) {
 				app->localization->setLanguage(l);
 			}
 			app->player->totalDeaths = IS.readInt();

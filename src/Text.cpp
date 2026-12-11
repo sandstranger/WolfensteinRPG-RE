@@ -8,6 +8,7 @@
 #include "Resource.h"
 #include "MenuStrings.h"
 #include "Entity.h"
+#include "RuData.h"
 
 // --------------------
 // Localization Class
@@ -59,6 +60,8 @@ bool Localization::startup() {
 	this->textCount[Strings::FILE_M_TEST] = 8;
 	this->textCount[Strings::FILE_TRANSLATIONS] = (Translations::MAX + 1);
 
+	this->loadRussianData();
+
 	this->beginTextLoading();
 
 	for (int i = 0; i < 4; ++i) {
@@ -82,6 +85,12 @@ bool Localization::startup() {
 
 	this->textCount[Strings::FILE_MENUSTRINGS] += totalStrings;
 
+	if (this->ruDataLoaded) {
+		for (int i = 0; i < (Strings::FILE_MAX); ++i) {
+			this->textSizes[i] = std::max(this->textSizes[i], this->ruTextSize[i]);
+			this->textCount[i] = std::max(this->textCount[i], this->ruTextCount[i]);
+		}
+	}
 
 	this->finishTextLoading();
 
@@ -161,7 +170,7 @@ void Localization::freeAllBuffers() {
 
 void Localization::allocateText(int index) {
 	this->text[index] = new char[this->textSizes[index]];
-	this->textMap[index] = new uint16_t[this->textCount[index]];
+	this->textMap[index] = new uint16_t[this->textCount[index] + 2];
 }
 
 void Localization::unloadText(int index) {
@@ -214,6 +223,11 @@ void Localization::finishTextLoading() {
 
 void Localization::loadTextFromIndex(int i, int textLastType) {
 	Applet* app = CAppContainer::getInstance()->app;
+
+	if (i == Languages::RUSSIAN) {
+		this->loadRussianTable(textLastType);
+		return;
+	}
 
 	if (textLastType < this->textLastType) {
 		app->Error(87); // ERR_STRINGTABLE
@@ -397,6 +411,17 @@ bool Localization::isEmptyString(int i) {
 void Localization::getCharIndices(char c, int* i, int* i2)
 {
 	uint8_t chr = c & 0xff;
+
+	// Cyrillic glyphs are baked into the font atlases at cells 144..211
+	// (same layout as the Russian Doom II RPG build).
+	if ((this->forceRussianGlyphs || this->defaultLanguage == Languages::RUSSIAN) && !this->suppressRussianGlyphs) {
+		int glyph = getRussianGlyph(chr);
+		if (glyph >= 0) {
+			*i = 144 + glyph;
+			*i2 = 0;
+			return;
+		}
+	}
 
 	int index1 = chr - '!';
 	int index2 = 0;
@@ -1002,3 +1027,94 @@ void Text::dispose() {
 		}
 	}
 }
+
+bool Localization::loadRussianData() {
+	this->ruDataLoaded = false;
+	if (RU_DATA_SIZE < 6) {
+		return false;
+	}
+	if (memcmp(RU_DATA, "WRU1", 4) != 0) {
+		return false;
+	}
+	int tableCount = (int)RU_DATA[4] | ((int)RU_DATA[5] << 8);
+	if (tableCount != Strings::FILE_MAX) {
+		return false;
+	}
+
+	uint32_t offset = 6;
+	for (int i = 0; i < (Strings::FILE_MAX); ++i) {
+		if (offset + 6 > RU_DATA_SIZE) {
+			return false;
+		}
+		int count = (int)RU_DATA[offset] | ((int)RU_DATA[offset + 1] << 8);
+		uint32_t size = (uint32_t)RU_DATA[offset + 2] |
+			((uint32_t)RU_DATA[offset + 3] << 8) |
+			((uint32_t)RU_DATA[offset + 4] << 16) |
+			((uint32_t)RU_DATA[offset + 5] << 24);
+		offset += 6;
+		if (offset + size > RU_DATA_SIZE) {
+			return false;
+		}
+		this->ruTextCount[i] = count;
+		this->ruTextSize[i] = (int)size;
+		this->ruTablePtr[i] = RU_DATA + offset;
+		offset += size;
+	}
+
+	this->ruDataLoaded = true;
+	return true;
+}
+
+void Localization::loadRussianTable(int index) {
+	if (!this->ruDataLoaded || index < 0 || index >= (Strings::FILE_MAX)) {
+		return;
+	}
+
+	int size = this->ruTextSize[index];
+	if (size > this->textSizes[index]) {
+		size = this->textSizes[index];
+	}
+	if (size <= 0) {
+		return;
+	}
+
+	memcpy(this->text[index], this->ruTablePtr[index], size);
+
+	uint16_t* textMap = this->textMap[index];
+	char* text = this->text[index];
+	int j = 0;
+	textMap[j++] = 0;
+	for (int i = 0; i < size; ++i) {
+		if (text[i] == 0) {
+			if (j >= this->textCount[index] + 2) {
+				break;
+			}
+			textMap[j++] = (uint16_t)(i + 1);
+		}
+	}
+}
+
+int Localization::getRussianGlyph(uint8_t c) {
+	// Cells 144..211 of the font atlases, same order as the Doom II RPG build:
+	// 32 uppercase, 32 lowercase, Yo, yo, <<, >>.
+	if (c == 0xA8) {
+		return 64; // Yo
+	}
+	if (c == 0xB8) {
+		return 65; // yo
+	}
+	if (c == 0xAB) {
+		return 66; // <<
+	}
+	if (c == 0xBB) {
+		return 67; // >>
+	}
+	if (c >= 0xC0 && c <= 0xDF) {
+		return c - 0xC0;
+	}
+	if (c >= 0xE0 && c <= 0xFF) {
+		return 32 + (c - 0xE0);
+	}
+	return -1;
+}
+

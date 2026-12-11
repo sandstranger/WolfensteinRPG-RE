@@ -1,6 +1,7 @@
 #ifndef __TEXT_H__
 #define __TEXT_H__
 
+#include <stdint.h>
 #include "MenuStrings.h"
 
 class Text;
@@ -95,6 +96,8 @@ public:
 	int16_t argIndex[Localization::MAX_STRING_ARGS];
 	int numTextArgs;
 	bool selectLanguage;
+	bool forceRussianGlyphs;
+	bool suppressRussianGlyphs;
 	int defaultLanguage;
 	int textSizes[Strings::FILE_MAX];
 	int textCount[Strings::FILE_MAX];
@@ -105,6 +108,12 @@ public:
 	int textCurChunk;
 	int textCurOffset;
 	InputStream* textChunkStream;
+
+	// Embedded Russian localization data.
+	bool ruDataLoaded;
+	int ruTextCount[Strings::FILE_MAX];
+	int ruTextSize[Strings::FILE_MAX];
+	const uint8_t* ruTablePtr[Strings::FILE_MAX];
 
 	// Constructor
 	Localization();
@@ -127,6 +136,9 @@ public:
 	void finishTextLoading();
 	void loadTextFromIndex(int i, int textLastType);
 	void loadText(int index);
+	bool loadRussianData();
+	void loadRussianTable(int index);
+	static int getRussianGlyph(uint8_t c);
 	void resetTextArgs();
 	void addTextArg(char c);
 	void addTextArg(int i);

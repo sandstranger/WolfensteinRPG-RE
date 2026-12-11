@@ -1,11 +1,14 @@
 #include <stdexcept>
 #include <cstring>
 #include <climits>
+#include <cstdlib>
+#include <stdint.h>
 #include <assert.h>
 
 #include "SDLGL.h"
 #include "App.h"
 #include "Image.h"
+#include "IDIB.h"
 #include "CAppContainer.h"
 #include "Canvas.h"
 #include "Graphics.h"
@@ -39,6 +42,7 @@ constexpr char Canvas::numCharTable[10][6];
 constexpr int Canvas::ARROW_DATA[16];
 constexpr int Canvas::SELECTORPOS[18];
 constexpr int Canvas::MAG_DATA[15];
+
 
 Canvas::Canvas() {
 	memset(this, 0, sizeof(Canvas));
@@ -6247,7 +6251,7 @@ void Canvas::drawMovieEffects(Graphics* graphics, int time, int x, int y)
 	for (int i = 0, currentTime = time; i < effectCount; ++i, currentTime += effectInterval) {
 		int* data = &effectData[i * 6];
 
-		// Validación de la cámara activa
+		// Validaciï¿½n de la cï¿½mara activa
 		if (data[3] <= app->game->activeCameraKey && data[4] == -1) {
 			data[4] = time;
 			data[5] += time;

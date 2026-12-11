@@ -1,3 +1,26 @@
+# Build output
 /build/
-Wolfenstein RPG.ipa
-WolfensteinRPG.app/
+/WolfensteinRPG.app/
+
+# Game data (not redistributable)
+*.ipa
+/j2me/
+
+# Font atlases are embedded in src/EmbeddedFonts.h
+/assets/*.bmp
+
+# Font / localization authoring sources (not needed to build)
+/font_src/
+/font_edit/
+/tools/
+/font_RU_lower.png
+/src/RuFontData.h
+/src/RuGlyphs.h
+
+# IDE / OS
+.vs/
+*.user
+*.suo
+CMakeUserPresets.json
+Thumbs.db
+.DS_Store
