@@ -12,7 +12,7 @@
 
 ## Скачать
 
-Готовая сборка: [Releases](https://github.com/v-avn/WolfensteinRPG-RE-RUS/releases).
+Готовая сборка: [Releases v0.1-rus](https://github.com/v-avn/WolfensteinRPG-RE-RUS/releases/tag/v0.1-rus).
 
 ## Что в русской версии
 
