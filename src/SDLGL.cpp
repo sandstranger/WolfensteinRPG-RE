@@ -123,6 +123,11 @@ bool SDLGL::Initialize() {
 #endif
 
 #ifdef ANDROID
+        // [TBDR] A window without depth and stencil buffers: nothing draws with them (the depth test is off
+        // everywhere), and a tile GPU writes them out to memory every frame its work is flushed before the swap (Swappy's
+        // fence). Here: Android picks the window's EGL config when it makes the window.
+        SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
+        SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 0);
         SDL_DisplayMode displayMode;
         SDL_GetDesktopDisplayMode(0, &displayMode);
         this->window = SDL_CreateWindow("Wolfenstein RPG By [GEC] Version 0.1", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, displayMode.w, displayMode.h, flags);
@@ -275,7 +280,12 @@ void SDLGL::updateWinVid(int w, int h) {
 
 void SDLGL::updateVideo() {
 	if (this->vSync != this->oldVSync) {
+#ifdef ANDROID
+		SDL_GL_SetSwapInterval(1);	// (Android: always 1, the app's frame pacing (Swappy) sets the rate; the menu's
+									// vsync switch is the desktop's)
+#else
 		SDL_GL_SetSwapInterval(this->vSync ? 1 : 0);
+#endif
 		this->oldVSync = this->vSync;
 	}
 #if !ANDROID
