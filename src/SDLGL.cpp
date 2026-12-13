@@ -3,6 +3,7 @@
 #include <stdexcept>
 
 #include "SDLGL.h"
+#include "GLAstc.h"
 #include "App.h"
 #if ANDROID
 #include "AngleShaderCache.h"
@@ -176,6 +177,8 @@ bool SDLGL::Initialize() {
 			SDL_Quit();
 			return false;
 		}
+		// [ASTC] ASTC textures on the OpenGL ES 3.2 path (NG-GL4ES), when its driver decodes them (GLAstc.h)
+		GLAstc::Init(g_useGLES2_0);
 #endif
 		// now you can make GL calls.
 		glClearColor(0, 0, 0, 1);
