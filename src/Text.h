@@ -1,6 +1,7 @@
 #ifndef __TEXT_H__
 #define __TEXT_H__
 
+#include <stdint.h>
 #include "MenuStrings.h"
 #include "Translator.h"
 
@@ -35,17 +36,17 @@ public:
 		"Controller", "Vibration", "Vibration Intensity", "Deadzone", "Control layout:"
 		},
 		{ // FRANCES Appuyez sur une nouvelle touche pour
-		"Options", "Langue", "Son", "Vid�o", "Commandes",
+		"Options", "Langue", "Son", "Vid\351o", "Commandes",
 		"Son", "Volume effets :", "Volume musique :",
-		"Vid�o", "Mod.Affichage :", "Fen�tr�", "Sans Bords", "Plein �cran", "VSync :", "R�solution :", "TinyGL :", "Valider Les Modifications",
-		"Commandes", "Contr�les Tactiles", "Assignation Commandes", "Manette",
-		"Contr�les Tactiles", "Transparence touches",
-		"Assignation Commandes", "Non Assgn�e",
+		"Vid\351o", "Mod.Affichage :", "Fen\352tr\351", "Sans Bords", "Plein \311cran", "VSync :", "R\351solution :", "TinyGL :", "Valider Les Modifications",
+		"Commandes", "Contr\364les Tactiles", "Assignation Commandes", "Manette",
+		"Contr\364les Tactiles", "Transparence touches",
+		"Assignation Commandes", "Non Assgn\351e",
 		"MOUVEMENT",
-		"Avant", "Arri�re", "D�pl.Gauche", "D�pl.Droit", "Tourner Gauche", "Tourner Droit",
+		"Avant", "Arri\350re", "D\351pl.Gauche", "D\351pl.Droit", "Tourner Gauche", "Tourner Droit",
 		"AUTRE",
-		"Att/Parl/Util", "Arme Suivante", "Arme Pr�c�dente", "Pass.Tour", "Carte", "Menu", "Articles/Info", "Seringues", "Journal", "R�initialiser Les Commandes", " ",
-		"Manette", "Vibration", "Intensit� de Vibration", "Zone Morte", "Config. Contr�les"
+		"Att/Parl/Util", "Arme Suivante", "Arme Pr\351c\351dente", "Pass.Tour", "Carte", "Menu", "Articles/Info", "Seringues", "Journal", "R\351initialiser Les Commandes", " ",
+		"Manette", "Vibration", "Intensit\351 de Vibration", "Zone Morte", "Config. Contr\364les"
 		},
 		{ // ITALIANO Premi un nuovo tasto per
 		"Opzioni", "Lingua", "Audio", "Video", "Comandi",
@@ -58,20 +59,20 @@ public:
 		"Avanti", "Indietro", "Sposta Sinistra", "Sposta Destra", "Ruota Sinistra", "Ruota Destra",
 		"ALTRO",
 		"Att/Parl/Usa", "Arma Successiva", "Arma Precedente", "Pass.Turno", "Automappa", "Menu", "Oggetti/Info", "Siringhe", "Diario", "Ripristina Assegnazioni", " ",
-		"Controller", "Vibrazione", "Intensit� Vibrazione", "Zona Morta", "Schema controlli"
+		"Controller", "Vibrazione", "Intensit\340 Vibrazione", "Zona Morta", "Schema controlli"
 		},
 		{ // ESPA�OL Presiona una nueva tecla para
-		"Opciones", "Idioma", "Sonido", "V�deo", "Entrada",
-		"Sonido", "Vol.Efectos:", "Vol.M�sica:",
-		"V�deo", "Modo Ventana:", "En Ventana", "Sin Bordes", "Pant.Completa", "VSync:", "Resoluci�n:", "TinyGL:", "Aplicar Cambios",
-		"Entrada", "Controles T�ctiles", "Asignaciones", "Mando",
-		"Controles T�ctiles", "Transparencia de Botones:",
+		"Opciones", "Idioma", "Sonido", "V\355deo", "Entrada",
+		"Sonido", "Vol.Efectos:", "Vol.M\372sica:",
+		"V\355deo", "Modo Ventana:", "En Ventana", "Sin Bordes", "Pant.Completa", "VSync:", "Resoluci\363n:", "TinyGL:", "Aplicar Cambios",
+		"Entrada", "Controles T\341ctiles", "Asignaciones", "Mando",
+		"Controles T\341ctiles", "Transparencia de Botones:",
 		"Asignaciones", "Sin vincular",
 		"MOVIMIENTO",
 		"Adelante", "Atras", "Mover Izquierda", "Mover Derecha", "Girar Izquierda", "Girar Derecha",
 		"OTROS",
-		"Atq/Habl/Usar", "Arma Siguiente", "Arma Anterior", "Pasar Turno", "Automapa", "Men�", "Art�culos/Info", "Jeringas", "Diario", "Restablecer Asignaciones", " ",
-		"Mando", "Vibraci�n", "Intensidad de Vibraci�n", "Zona Muerta", "Dise�o de Control:"
+		"Atq/Habl/Usar", "Arma Siguiente", "Arma Anterior", "Pasar Turno", "Automapa", "Men\372", "Art\355culos/Info", "Jeringas", "Diario", "Restablecer Asignaciones", " ",
+		"Mando", "Vibraci\363n", "Intensidad de Vibraci\363n", "Zona Muerta", "Dise\361o de Control:"
 		}
 	};
 
@@ -94,16 +95,32 @@ public:
 	int textCurOffset;
 	InputStream* textChunkStream;
 
+	// Embedded Russian localization data.
+	bool ruDataLoaded;
+	int ruTextCount[Strings::FILE_MAX];
+	int ruTextSize[Strings::FILE_MAX];
+	const uint8_t* ruTablePtr[Strings::FILE_MAX];
+
 	// Constructor
 	Localization();
 	// Destructor
 	~Localization();
 
 	bool startup();
-	static bool isSpace(char c);
-	static bool isDigit(char c);
-	static char toLower(char c);
-	static char toUpper(char c);
+	static bool isSpace(char32_t c);
+	static bool isDigit(char32_t c);
+	static char32_t toLower(char32_t c);
+	static char32_t toUpper(char32_t c);
+	// [LOC] Bytes become Unicode as they enter a Text: the Russian strings are Windows-1251, the others Latin-1 (the
+	// byte is the code point), so it goes by the language of the strings being composed (cyrillicText)
+	static bool cyrillicText;
+	static char32_t toChar32(char c);
+	struct CyrillicTextScope {	// (the language menu composes every language's own name)
+		bool previous;
+		explicit CyrillicTextScope(bool cyrillic) : previous(cyrillicText) { cyrillicText = cyrillic; }
+		~CyrillicTextScope() { cyrillicText = previous; }
+	};
+	bool hasLanguage(int language) const;
 	Text* getSmallBuffer();
 	Text* getFatalErrorBuffer();
 	Text* getLargeBuffer();
@@ -115,6 +132,8 @@ public:
 	void finishTextLoading();
 	void loadTextFromIndex(int i, int textLastType);
 	void loadText(int index);
+	bool loadRussianData();
+	void loadRussianTable(int index);
 	void resetTextArgs();
 	void addTextArg(char c);
 	void addTextArg(int i);
@@ -130,7 +149,7 @@ public:
 	void composeTextField(int i, Text* text);
 	bool isEmptyString(int16_t i, int16_t i2);
 	bool isEmptyString(int i);
-	void getCharIndices(char c, int* i, int* i2);
+	void getCharIndices(char32_t c, int* i, int* i2);
 };
 
 // -----------

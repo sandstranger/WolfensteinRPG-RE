@@ -22,6 +22,11 @@ if (NOT ANDROID)
 # Crear el ejecutable
 add_executable(${PROJECT_NAME} ${HEADER_FILES} ${SOURCE_FILES} ${RESOURCES_FILES})
 
+# En Windows no abrir una consola al ejecutar (SDL2main proporciona WinMain)
+if (WIN32)
+    set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE TRUE)
+endif()
+
 # Enlace de bibliotecas
 target_link_libraries(${PROJECT_NAME} SDL2::SDL2 ZLIB::ZLIB OpenGL::GL ${HASH_LIBRARY_TGT_NAME})
 

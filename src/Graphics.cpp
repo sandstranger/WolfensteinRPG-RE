@@ -495,15 +495,30 @@ static bool isValidChar(char32_t ch) {
     return true;
 }
 
+// (by hand: c32rtomb encodes for the C locale, where nothing beyond ASCII may exist)
 static const char* char32_to_char_ptr(char32_t ch) {
-    static char buffer[5]; // 4 байта максимум для UTF-8 + 1 для null terminator
-    std::mbstate_t state = std::mbstate_t();
-    size_t len = std::c32rtomb(buffer, ch, &state);
-    if (len != static_cast<size_t>(-1)) {
-        buffer[len] = '\0';
-        return buffer;
+    static char buffer[5]; // 4 bytes at most in UTF-8 + 1 for the terminator
+    int len = 0;
+    if (ch < 0x80) {
+        buffer[len++] = (char)ch;
     }
-    return "";
+    else if (ch < 0x800) {
+        buffer[len++] = (char)(0xC0 | (ch >> 6));
+        buffer[len++] = (char)(0x80 | (ch & 0x3F));
+    }
+    else if (ch < 0x10000) {
+        buffer[len++] = (char)(0xE0 | (ch >> 12));
+        buffer[len++] = (char)(0x80 | ((ch >> 6) & 0x3F));
+        buffer[len++] = (char)(0x80 | (ch & 0x3F));
+    }
+    else {
+        buffer[len++] = (char)(0xF0 | (ch >> 18));
+        buffer[len++] = (char)(0x80 | ((ch >> 12) & 0x3F));
+        buffer[len++] = (char)(0x80 | ((ch >> 6) & 0x3F));
+        buffer[len++] = (char)(0x80 | (ch & 0x3F));
+    }
+    buffer[len] = '\0';
+    return buffer;
 }
 
 void Graphics::initGlyphCache() {
@@ -806,7 +821,7 @@ void Graphics::drawString(Image* img, Text* text, int x, int y, int h, int flags
                 x = n6;
             }
         }
-        else if (char1 == ' ' || char1 == '\xA0') {
+        else if (char1 == ' ' || char1 == U'\u00A0') {	// (a char 0xA0 is negative: it never matched)
             x += useTTFRendering ? Applet::TTF_CHAR_SPACING : Applet::CHAR_SPACING[app->fontType];
         }
         else {
@@ -841,7 +856,7 @@ void Graphics::drawString(Image* img, Text* text, int x, int y, int h, int flags
     this->currentCharColor = 0;
 }
 
-void Graphics::drawChar(Image* img, char c, int x, int y, int rotateMode) {
+void Graphics::drawChar(Image* img, char32_t c, int x, int y, int rotateMode) {
     Applet* app = CAppContainer::getInstance()->app;
     Localization* loc = CAppContainer::getInstance()->app->localization;
     int renderMode = app->canvas->fontRenderMode;
@@ -849,7 +864,8 @@ void Graphics::drawChar(Image* img, char c, int x, int y, int rotateMode) {
 
     loc->getCharIndices(c, &index1, &index2);
 
-    if (index1 < 0 || index1 >= 144 || index2 < 0 || index2 >= 144) {
+    // (cells 144 to 211: the Cyrillic rows added to every font, JavaStream.cpp)
+    if (index1 < 0 || index1 >= 212 || index2 < 0 || index2 >= 144) {
         index1 = 30;
         index2 = 0;
     }

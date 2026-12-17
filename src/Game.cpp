@@ -2268,7 +2268,7 @@ void Game::loadConfig() {
                 SDL_memcpy(keyMappingTemp, keyMapping, sizeof(keyMapping));
                 this->saveConfig();
 			} else{
-                if (l != 4 && l != app->localization->defaultLanguage) {
+                if (l >= 0 && l < Languages::MAX && l != app->localization->defaultLanguage) {	// [LOC] (4: Russian)
                     app->localization->setLanguage(l);
                 }
             }

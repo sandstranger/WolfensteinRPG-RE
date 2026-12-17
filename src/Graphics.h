@@ -102,7 +102,7 @@ public:
 	void drawString(Text* text, int x, int y, int flags, int strBeg, int strEnd, bool translateText = true);
 	void drawString(Text* text, int x, int y, int h, int flags, int strBeg, int strEnd, bool translateText = true);
 	void drawString(Image* img, Text* text, int x, int y, int h, int flags, int strBeg, int strEnd);
-	void drawChar(Image* img, char c, int x, int y, int rotateMode);
+	void drawChar(Image* img, char32_t c, int x, int y, int rotateMode);
 	void drawBuffIcon(int texY, int posX, int posY, int flags);
 	void drawBuffIconHelp(int texY, int posX, int posY, int flags);
 	void drawBoxedString(Text* text, int n, int n2, int n3, int color, int color2);

@@ -1,11 +1,106 @@
 #include <stdexcept>
 #include <cstring>
+#include <cstdint>
+#include <cstdlib>
 #include <sys/stat.h>
 
 #include "JavaStream.h"
 #include "CAppContainer.h"
 #include "App.h"
 #include "ZipFile.h"
+#include "EmbeddedFonts.h"
+
+namespace {
+	uint32_t rd32(const uint8_t* p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+	uint16_t rd16(const uint8_t* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+	void wr32(uint8_t* p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24); }
+
+	struct Bmp8 {
+		const uint8_t* file; int size; int width, height, stride, colors; uint32_t pixels; const uint8_t* palette;
+		bool parse(const uint8_t* f, int s) {
+			file = f; size = s;
+			if (s < 54 || f[0] != 'B' || f[1] != 'M' || rd16(f + 28) != 8 || rd32(f + 30) != 0) {
+				return false;
+			}
+			width = (int)rd32(f + 18); height = (int)rd32(f + 22);	// (bottom up: the game's are)
+			colors = rd32(f + 46) ? (int)rd32(f + 46) : 256;
+			pixels = rd32(f + 10); palette = f + 14 + rd32(f + 14); stride = (width + 3) & ~3;
+			return width > 0 && height > 0 && colors <= 256 && palette + colors * 4 <= f + pixels && pixels + (uint32_t)stride * height <= (uint32_t)s;
+		}
+		const uint8_t* row(int y) const { return file + pixels + (size_t)stride * (height - 1 - y); }	// (y from the top)
+	};
+}
+
+// [LOC] The Russian translation's Cyrillic cells (144 to 211) under the IPA's font: the IPA's picture as it is, and
+// the rows below it from the translation's font (EmbeddedFonts.h). That one is a re-quantised copy of the whole font
+// (other shades, the syringes' vials grey), so only its new rows are taken, in the IPA's palette: each of its colours
+// becomes the IPA colour it stands on most in the cells both have, else the nearest one.
+static void addCyrillicRows(uint8_t*& data, int& size, const unsigned char* extra, int extraSize) {
+	Bmp8 ipa, cyr;
+	if (!ipa.parse(data, size) || !cyr.parse(extra, extraSize) || cyr.width != ipa.width || cyr.height <= ipa.height) {
+		return;
+	}
+
+	static int votes[256][256];
+	std::memset(votes, 0, sizeof(votes));
+	for (int y = 0; y < ipa.height; y++) {
+		const uint8_t* a = ipa.row(y);
+		const uint8_t* b = cyr.row(y);
+		for (int x = 0; x < ipa.width; x++) {
+			votes[b[x]][a[x]]++;
+		}
+	}
+	uint8_t toIpa[256];
+	for (int c = 0; c < 256; c++) {
+		int best = -1, bestVotes = 0;
+		for (int i = 0; i < ipa.colors; i++) {
+			if (votes[c][i] > bestVotes) {
+				bestVotes = votes[c][i];
+				best = i;
+			}
+		}
+		if (best < 0) {
+			const uint8_t* rgb = c < cyr.colors ? cyr.palette + c * 4 : cyr.palette;
+			int bestDistance = INT32_MAX;
+			for (int i = 0; i < ipa.colors; i++) {
+				const uint8_t* q = ipa.palette + i * 4;
+				const int d = (rgb[0] - q[0]) * (rgb[0] - q[0]) + (rgb[1] - q[1]) * (rgb[1] - q[1]) + (rgb[2] - q[2]) * (rgb[2] - q[2]);
+				if (d < bestDistance) {
+					bestDistance = d;
+					best = i;
+				}
+			}
+		}
+		toIpa[c] = (uint8_t)best;
+	}
+
+	const int height = cyr.height;
+	const uint32_t newSize = ipa.pixels + (uint32_t)ipa.stride * height;
+	uint8_t* out = (uint8_t*)std::malloc(newSize);
+	if (out == nullptr) {
+		return;
+	}
+	std::memcpy(out, data, ipa.pixels);
+	wr32(out + 2, newSize);
+	wr32(out + 22, (uint32_t)height);
+	wr32(out + 34, (uint32_t)ipa.stride * height);
+	for (int y = 0; y < height; y++) {
+		uint8_t* dst = out + ipa.pixels + (size_t)ipa.stride * (height - 1 - y);
+		if (y < ipa.height) {
+			std::memcpy(dst, ipa.row(y), ipa.stride);
+		}
+		else {
+			const uint8_t* src = cyr.row(y);
+			for (int x = 0; x < ipa.width; x++) {
+				dst[x] = toIpa[src[x]];
+			}
+			std::memset(dst + ipa.width, 0, ipa.stride - ipa.width);
+		}
+	}
+	std::free(data);
+	data = out;
+	size = (int)newSize;
+}
 
 // ------------------
 // InputStream Class
@@ -55,6 +150,11 @@ bool InputStream::loadFile(const char* fileName, int loadType) {
 
 		this->data = CAppContainer::getInstance()->zipFile->readZipFileEntry(namePath, &this->fileSize);
 		if (this->data) {
+			const unsigned char* cyrillicFont = nullptr;
+			int cyrillicFontSize = 0;
+			if (getEmbeddedFont(fileName, &cyrillicFont, &cyrillicFontSize)) {
+				addCyrillicRows(this->data, this->fileSize, cyrillicFont, cyrillicFontSize);
+			}
 			return true;
 		}
 	}

@@ -18,6 +18,7 @@
 #include "algorithm"
 #endif
 
+#include "RuData.h"
 
 // --------------------
 // Localization Class
@@ -26,6 +27,8 @@ constexpr char* Localization::STRINGS_MENUS[4][49];
 
 static std::atomic<bool> g_enableSDLTTF(false);	// (read on every platform, set from android's side: on the java side's thread)
 static std::atomic<bool> g_enableMachineTranslation(false);
+static std::atomic<bool> g_preferRussianLanguage(false);	// [LOC] the language before the config has one (the phone's)
+bool Localization::cyrillicText = false;
 
 #if ANDROID
 extern "C"{
@@ -37,13 +40,17 @@ __attribute__((used)) __attribute__((visibility("default")))
 void setEnableMachineTranslationState (const int enableMachineTranslation){
     g_enableMachineTranslation = (enableMachineTranslation != 0);
 }
+__attribute__((used)) __attribute__((visibility("default")))
+void setPreferRussianLanguageState (const int preferRussianLanguage){
+    g_preferRussianLanguage = (preferRussianLanguage != 0);
+}
 }
 #endif
 
 Localization::Localization() {
 	memset(this, 0, sizeof(Localization));
     enableMachineTextTranslation = g_enableMachineTranslation;
-    enableSDLTTF = g_enableSDLTTF || enableMachineTextTranslation;
+    enableSDLTTF = g_enableSDLTTF || enableMachineTextTranslation;	// (setLanguage sets it again: machine translation takes English only)
 }
 
 Localization::~Localization() {
@@ -87,6 +94,8 @@ bool Localization::startup() {
 	this->textCount[Strings::FILE_M_TEST] = 8;
 	this->textCount[Strings::FILE_TRANSLATIONS] = (Translations::MAX + 1);
 
+	this->loadRussianData();
+
 	this->beginTextLoading();
 
 	for (int i = 0; i < 4; ++i) {
@@ -110,6 +119,12 @@ bool Localization::startup() {
 
 	this->textCount[Strings::FILE_MENUSTRINGS] += totalStrings;
 
+	if (this->ruDataLoaded) {
+		for (int i = 0; i < (Strings::FILE_MAX); ++i) {
+			this->textSizes[i] = std::max(this->textSizes[i], this->ruTextSize[i]);
+			this->textCount[i] = std::max(this->textCount[i], this->ruTextCount[i]);
+		}
+	}
 
 	this->finishTextLoading();
 
@@ -119,7 +134,9 @@ bool Localization::startup() {
 	this->allocateText(Strings::FILE_MEDALSTRINGS);
 	this->allocateText(Strings::FILE_MENUSTRINGS);
 	this->allocateText(Strings::FILE_TRANSLATIONS);
-	this->defaultLanguage = 0;
+	this->defaultLanguage = (g_preferRussianLanguage && this->hasLanguage(Languages::RUSSIAN)) ? Languages::RUSSIAN : Languages::ENGLISH;
+	Localization::cyrillicText = (this->defaultLanguage == Languages::RUSSIAN);
+	this->enableSDLTTF = g_enableSDLTTF || (this->enableMachineTextTranslation && this->defaultLanguage == Languages::ENGLISH);
 
 	this->beginTextLoading();
 	this->loadTextFromIndex(this->defaultLanguage, Strings::FILE_BOOKSTRINGS);
@@ -134,25 +151,46 @@ bool Localization::startup() {
 	return true;
 }
 
-bool Localization::isSpace(char c) {
+bool Localization::isSpace(char32_t c) {
 	return c == ' ' || c == '\n' || c == '|' || c == '\r' || c == '\t';
 }
-bool Localization::isDigit(char c) {
+bool Localization::isDigit(char32_t c) {
 	return c >= '0' && c <= '9';
 }
 
-char Localization::toLower(char c) {
-	if (c >= 'A' && c <= 'Z') {
-		return (char)(c - 'A' + 'a');
+char32_t Localization::toLower(char32_t c) {
+	if ((c >= U'A' && c <= U'Z') || (c >= U'\u0410' && c <= U'\u042F')) {
+		return c + 32;
 	}
-	return c;
+	return c == U'\u0401' ? U'\u0451' : c;
 }
 
-char Localization::toUpper(char c) {
-	if (c >= 'a' && c <= 'z') {
-		return (char)(c - 'a' + 'A');
+char32_t Localization::toUpper(char32_t c) {
+	if ((c >= U'a' && c <= U'z') || (c >= U'\u0430' && c <= U'\u044F')) {
+		return c - 32;
 	}
-	return c;
+	return c == U'\u0451' ? U'\u0401' : c;
+}
+
+char32_t Localization::toChar32(char c) {
+	const uint8_t byte = (uint8_t)c;	// (char is signed on some platforms)
+	if (!Localization::cyrillicText || byte < 0xA8) {
+		return byte;
+	}
+	if (byte >= 0xC0) {
+		return U'\u0410' + (byte - 0xC0);	// A to ya
+	}
+	if (byte == 0xA8) {
+		return U'\u0401';	// Yo
+	}
+	if (byte == 0xB8) {
+		return U'\u0451';	// yo
+	}
+	return byte;	// (guillemets: the same code points; the rest are the game's own icons)
+}
+
+bool Localization::hasLanguage(int language) const {
+	return language >= 0 && language < Languages::MAX && (language != Languages::RUSSIAN || this->ruDataLoaded);
 }
 
 Text* Localization::getSmallBuffer() {
@@ -188,8 +226,9 @@ void Localization::freeAllBuffers() {
 }
 
 void Localization::allocateText(int index) {
-	this->text[index] = new char[this->textSizes[index]];
-	this->textMap[index] = new uint16_t[this->textCount[index]];
+	// (zeroed, one byte more: an entry one language has and another lacks reads as empty, not as the heap)
+	this->text[index] = new char[this->textSizes[index] + 1]();
+	this->textMap[index] = new uint16_t[this->textCount[index] + 2]();
 }
 
 void Localization::unloadText(int index) {
@@ -205,11 +244,10 @@ void Localization::unloadText(int index) {
 }
 
 void Localization::setLanguage(int language) {
-    if (this->enableMachineTextTranslation){
-        return;
-    }
-
-    this->defaultLanguage = language <0 || language>3 ? 0 : language;
+    // [LOC] (machine translation goes on in English only: Text::translateText)
+    this->defaultLanguage = this->hasLanguage(language) ? language : Languages::ENGLISH;
+    Localization::cyrillicText = (this->defaultLanguage == Languages::RUSSIAN);
+    this->enableSDLTTF = g_enableSDLTTF || (this->enableMachineTextTranslation && this->defaultLanguage == Languages::ENGLISH);
 	this->beginTextLoading();
 	for (int i = 0; i < (Strings::FILE_MAX); ++i) {
 		if (this->text[i] != nullptr) {
@@ -244,6 +282,11 @@ void Localization::finishTextLoading() {
 
 void Localization::loadTextFromIndex(int i, int textLastType) {
 	Applet* app = CAppContainer::getInstance()->app;
+
+	if (i == Languages::RUSSIAN) {
+		this->loadRussianTable(textLastType);
+		return;
+	}
 
 	if (textLastType < this->textLastType) {
 		app->Error(87); // ERR_STRINGTABLE
@@ -424,9 +467,33 @@ bool Localization::isEmptyString(int i) {
 	return this->isEmptyString((int16_t)(i >> 10), (int16_t)(i & 0x3FF));
 }
 
-void Localization::getCharIndices(char c, int* i, int* i2)
+void Localization::getCharIndices(char32_t c, int* i, int* i2)
 {
-	uint8_t chr = c & 0xff;
+	// [LOC] Cyrillic: the cells 144 to 211 the translation adds to the fonts (JavaStream.cpp): 32 capitals,
+	// 32 small letters, Yo, yo
+	int cell = -1;
+	if (c >= U'\u0410' && c <= U'\u044F') {
+		cell = 144 + (int)(c - U'\u0410');
+	}
+	else if (c == U'\u0401') {
+		cell = 208;
+	}
+	else if (c == U'\u0451') {
+		cell = 209;
+	}
+	else if (c == U'\u00AB' && Localization::cyrillicText) {
+		cell = 210;	// (the Latin languages' guillemets keep the IPA's own)
+	}
+	else if (c == U'\u00BB' && Localization::cyrillicText) {
+		cell = 211;
+	}
+	if (cell >= 0) {
+		*i = cell;
+		*i2 = 0;
+		return;
+	}
+
+	uint8_t chr = c <= 0xff ? (uint8_t)c : '?';
 
 	int index1 = chr - '!';
 	int index2 = 0;
@@ -680,8 +747,10 @@ bool Text::containsValidChars() {
 }
 
 void Text::translateText() {
-    bool needToTranslateText = !isTranslated && CAppContainer::getInstance()->app->localization->enableMachineTextTranslation
-                               && containsValidChars();
+    // (the translator takes English: the other languages, Russian among them, are shown as they are)
+    Localization* loc = CAppContainer::getInstance()->app->localization;
+    bool needToTranslateText = !isTranslated && loc->enableMachineTextTranslation
+                               && loc->defaultLanguage == Languages::ENGLISH && containsValidChars();
     if (!needToTranslateText){
         return;
     }
@@ -741,17 +810,17 @@ char32_t Text::charAt(int i) {
 }
 
 void Text::setCharAt(char c, int i) {
-	this->chars[i] = c;
+	this->chars[i] = Localization::toChar32(c);
 }
 
 Text* Text::append(char c) {
-	this->chars[this->_length++] = c;
+	this->chars[this->_length++] = Localization::toChar32(c);
 	this->chars[this->_length] = '\0';
 	return this;
 }
 
 Text* Text::append(uint8_t c) {
-	this->chars[this->_length++] = (char)c;
+	this->chars[this->_length++] = Localization::toChar32((char)c);
 	this->chars[this->_length] = '\0';
 	return this;
 }
@@ -760,7 +829,7 @@ Text* Text::append(char* c) {
 	int i, len;
 	len = strlen(c);
 	for (i = 0; i < len; i++) {
-		this->chars[this->_length++] = c[i];
+		this->chars[this->_length++] = Localization::toChar32(c[i]);
 	}
 	this->chars[this->_length] = '\0';
 	return this;
@@ -799,7 +868,7 @@ Text* Text::insert(char c, int i) {
             this->chars + i + shift_count, // Конец источника
             this->chars + i + 1 + shift_count // Конец целевой области
     );
-    this->chars[i] = c;
+    this->chars[i] = Localization::toChar32((char)c);
 	this->chars[++this->_length] = '\0';
 	return this;
 }
@@ -811,7 +880,7 @@ Text* Text::insert(uint8_t c, int i) {
             this->chars + i + shift_count,
             this->chars + i + 1 + shift_count
     );
-    this->chars[i] = c;
+    this->chars[i] = Localization::toChar32((char)c);
 	this->chars[++this->_length] = '\0';
 	return this;
 }
@@ -840,7 +909,7 @@ Text* Text::insert(char* c, int i, int i2, int i3) {
 
     this->_length += i2;
 	while (--i2 >= 0) {
-		this->chars[i3++] = c[i++];
+		this->chars[i3++] = Localization::toChar32(c[i++]);
 	}
 	this->chars[this->_length] = '\0';
 	return this;
@@ -849,7 +918,7 @@ Text* Text::insert(char* c, int i, int i2, int i3) {
 int Text::findFirstOf(char c) {
 	int i = 0;
 	while (i < this->_length) {
-		if (this->chars[i] == c) {
+		if (this->chars[i] == Localization::toChar32(c)) {
 			return i;
 		}
 		++i;
@@ -859,7 +928,7 @@ int Text::findFirstOf(char c) {
 
 int Text::findFirstOf(char c, int i) {
 	while (i < this->_length) {
-		if (this->chars[i] == c) {
+		if (this->chars[i] == Localization::toChar32(c)) {
 			return i;
 		}
 		++i;
@@ -870,7 +939,7 @@ int Text::findFirstOf(char c, int i) {
 int Text::findAnyFirstOf(char* c, int i) {
 	while (i < this->_length) {
 		for (int j = 0; c[j] != '\0'; ++j) {
-			if (this->chars[i] == c[j]) {
+			if (this->chars[i] == Localization::toChar32(c[j])) {
 				return i;
 			}
 		}
@@ -882,7 +951,7 @@ int Text::findAnyFirstOf(char* c, int i) {
 int Text::findLastOf(char c) {
 	int i = this->_length;
 	while (--i >= 0) {
-		if (this->chars[i] == c) {
+		if (this->chars[i] == Localization::toChar32(c)) {
 			return i;
 		}
 	}
@@ -891,7 +960,7 @@ int Text::findLastOf(char c) {
 
 int Text::findLastOf(char c, int n) {
 	while (--n >= 0) {
-		if (this->chars[n] == c) {
+		if (this->chars[n] == Localization::toChar32(c)) {
 			return n;
 		}
 	}
@@ -1119,7 +1188,7 @@ bool Text::compareTo(Text* t) {
 bool Text::compareTo(char *str) {
 	bool b = strlen(str) == this->_length;
 	for (int i = 0; b && i < this->_length; i++) {
-		b = (str[i] == this->chars[i]) ? true : false;
+		b = (Localization::toChar32(str[i]) == this->chars[i]) ? true : false;
 	}
 	return b;
 }
@@ -1148,3 +1217,71 @@ void Text::dispose() {
 		}
 	}
 }
+
+bool Localization::loadRussianData() {
+	this->ruDataLoaded = false;
+	if (RU_DATA_SIZE < 6) {
+		return false;
+	}
+	if (memcmp(RU_DATA, "WRU1", 4) != 0) {
+		return false;
+	}
+	int tableCount = (int)RU_DATA[4] | ((int)RU_DATA[5] << 8);
+	if (tableCount != Strings::FILE_MAX) {
+		return false;
+	}
+
+	uint32_t offset = 6;
+	for (int i = 0; i < (Strings::FILE_MAX); ++i) {
+		if (offset + 6 > RU_DATA_SIZE) {
+			return false;
+		}
+		int count = (int)RU_DATA[offset] | ((int)RU_DATA[offset + 1] << 8);
+		uint32_t size = (uint32_t)RU_DATA[offset + 2] |
+			((uint32_t)RU_DATA[offset + 3] << 8) |
+			((uint32_t)RU_DATA[offset + 4] << 16) |
+			((uint32_t)RU_DATA[offset + 5] << 24);
+		offset += 6;
+		if (offset + size > RU_DATA_SIZE) {
+			return false;
+		}
+		this->ruTextCount[i] = count;
+		this->ruTextSize[i] = (int)size;
+		this->ruTablePtr[i] = RU_DATA + offset;
+		offset += size;
+	}
+
+	this->ruDataLoaded = true;
+	return true;
+}
+
+void Localization::loadRussianTable(int index) {
+	if (!this->ruDataLoaded || index < 0 || index >= (Strings::FILE_MAX) || this->text[index] == nullptr) {
+		return;
+	}
+
+	int size = this->ruTextSize[index];
+	if (size > this->textSizes[index]) {
+		size = this->textSizes[index];
+	}
+	if (size <= 0) {
+		return;
+	}
+
+	memcpy(this->text[index], this->ruTablePtr[index], size);
+	this->text[index][size] = 0;
+
+	uint16_t* textMap = this->textMap[index];
+	char* text = this->text[index];
+	int j = 0;
+	textMap[j++] = 0;
+	for (int i = 0; i < size; ++i) {
+		if (text[i] == 0) {
+			if (j >= this->textCount[index] + 2) {
+				break;
+			}
+			textMap[j++] = (uint16_t)(i + 1);
+		}
+	}
+}
+

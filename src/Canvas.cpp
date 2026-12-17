@@ -3,6 +3,8 @@
 #include <cstring>
 #include <climits>
 #include <string>
+#include <cstdlib>
+#include <stdint.h>
 #include <assert.h>
 
 #include "SDLGL.h"
